@@ -68,9 +68,12 @@ export function buildWorld(seed) {
     heading: Math.atan2(to.y - from.y, to.x - from.x),
   };
 
-  // The trail the Kestrel already flew: the traveled legs, in order, then the point it drifts at now.
-  const visited = [TRAVELED[0][0], ...TRAVELED.map((leg) => leg[1])];
-  const trail = visited.map((id) => bodies.get(id));
+  // The trail the Kestrel already flew: the traveled legs up to the body it left last, then the
+  // point it drifts at now. Cutting at SHIP.from matters: without it the path runs on to the leg's
+  // far end and doubles back to the ship, which shows as a trail that overshoots its own nose.
+  const chain = [TRAVELED[0][0], ...TRAVELED.map((leg) => leg[1])];
+  const cut = Math.max(0, chain.lastIndexOf(SHIP.from));
+  const trail = chain.slice(0, cut + 1).map((id) => bodies.get(id));
   trail.push({ x: ship.x, y: ship.y });
   const traveled = new Set(TRAVELED.map((leg) => [...leg].sort().join('|')));
   const selected = bodies.get(START_STATE.selected);

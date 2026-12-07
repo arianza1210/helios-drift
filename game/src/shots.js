@@ -120,7 +120,7 @@ export const SHOTS = {
       world.trail = ['halcyon', 'kryo9', 'vesta'].map((id) => world.bodies.get(id));
       world.card = null;
       paintChrome(ctx, world.state);
-      drawMapScene(ctx, world, (layer, reserved) => drawRouteOverlay(layer, world, legs, reserved));
+      drawMapScene(ctx, world, (layer, reserved) => drawRouteOverlay(layer, world, legs, reserved), { decor: false });
       drawRoutePanel(ctx, legs, ROUTE.startFuel, totals);
       drawFooter(ctx);
     },

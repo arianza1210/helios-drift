@@ -59,7 +59,139 @@ export function makeStars(rng, map) {
   return stars;
 }
 
-export function drawSky(ctx, world, stars) {
+// ---- chart decoration: the quiet layer that makes the map read as a survey chart ----
+
+// Three very large, very faint washes under the starfield. They sit behind everything, so they can
+// never make a name harder to read; they only keep the black from looking like empty paper.
+const WASH = [
+  { x: 0.52, y: 0.09, r: 340, rgb: '111, 227, 208', alpha: 0.055 },
+  { x: 0.29, y: 0.50, r: 300, rgb: '120, 140, 240', alpha: 0.05 },
+  { x: 0.87, y: 0.84, r: 250, rgb: '242, 181, 68', alpha: 0.045 },
+];
+
+function drawNebulaWash(ctx, map) {
+  for (const cloud of WASH) {
+    const cx = map.x + cloud.x * map.w;
+    const cy = map.y + cloud.y * map.h;
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, cloud.r);
+    glow.addColorStop(0, `rgba(${cloud.rgb}, ${cloud.alpha})`);
+    glow.addColorStop(0.55, `rgba(${cloud.rgb}, ${cloud.alpha * 0.38})`);
+    glow.addColorStop(1, 'rgba(7, 20, 38, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - cloud.r, cy - cloud.r, cloud.r * 2, cloud.r * 2);
+  }
+}
+
+// Three asterisms in the empty quarters of the chart, drawn as the faint lines a navigator would
+// pencil between background stars. Coordinates are fixed and placed clear of every label.
+const CONSTELLATIONS = [
+  { stars: [[540, 110], [610, 140], [680, 105], [730, 150]], edges: [[0, 1], [1, 2], [2, 3]] },
+  { stars: [[300, 320], [350, 300], [390, 330]], edges: [[0, 1], [1, 2], [0, 2]] },
+  { stars: [[770, 468], [830, 452], [884, 484]], edges: [[0, 1], [1, 2]] },
+];
+
+function drawConstellations(ctx) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(160, 196, 226, 0.15)';
+  ctx.lineWidth = 1;
+  for (const group of CONSTELLATIONS) {
+    for (const [a, b] of group.edges) {
+      ctx.beginPath();
+      ctx.moveTo(group.stars[a][0], group.stars[a][1]);
+      ctx.lineTo(group.stars[b][0], group.stars[b][1]);
+      ctx.stroke();
+    }
+    for (const [x, y] of group.stars) {
+      ctx.fillStyle = 'rgba(191, 230, 255, 0.16)';
+      ctx.beginPath();
+      ctx.arc(x, y, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(230, 240, 252, 0.9)';
+      ctx.beginPath();
+      ctx.arc(x, y, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// The long jump corridor between the two most distant bodies on the chart: Halcyon and Drift, 3.6 AU
+// apart. A cubic leaves Halcyon upward, so it never touches the name under that star, then bows south
+// of Vesta Gate's distance, north of Nacre's, and north of Ember Reef before it reaches Drift.
+// The long jump corridor between the two most distant bodies on the chart: Halcyon and Drift, 3.6 AU
+// apart. It is dashed, and a dash that would enter a label's box is dropped, the way a chart masks a
+// line behind its lettering: the corridor stays continuous to the eye and touches no text.
+function pointAt(points, lengths, distance) {
+  const total = lengths[lengths.length - 1];
+  const d = Math.min(Math.max(distance, 0), total);
+  let lo = 0;
+  let hi = lengths.length - 1;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    if (lengths[mid] <= d) lo = mid;
+    else hi = mid;
+  }
+  const span = lengths[hi] - lengths[lo] || 1;
+  const t = (d - lengths[lo]) / span;
+  return {
+    x: points[lo].x + (points[hi].x - points[lo].x) * t,
+    y: points[lo].y + (points[hi].y - points[lo].y) * t,
+  };
+}
+
+function drawCorridor(ctx, world, labels) {
+  const from = world.bodies.get('halcyon');
+  const to = world.bodies.get('drift');
+  if (!from || !to) return;
+  const lift = { x: 520, y: 195 };
+  const bow = { x: 560, y: 470 };
+
+  const points = [];
+  for (let i = 0; i <= 480; i += 1) {
+    const t = i / 480;
+    const u = 1 - t;
+    points.push({
+      x: u * u * u * from.x + 3 * u * u * t * lift.x + 3 * u * t * t * bow.x + t * t * t * to.x,
+      y: u * u * u * from.y + 3 * u * u * t * lift.y + 3 * u * t * t * bow.y + t * t * t * to.y,
+    });
+  }
+  const lengths = [0];
+  for (let i = 1; i < points.length; i += 1) {
+    lengths.push(lengths[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+  }
+  const total = lengths[lengths.length - 1];
+  const masked = (p) => labels.some((b) =>
+    p.x > b.x - 9 && p.x < b.x + b.w + 9 && p.y > b.y - 9 && p.y < b.y + b.h + 9);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let start = 0; start < total; start += 22) {
+    const end = Math.min(total, start + 13);
+    const head = pointAt(points, lengths, start);
+    const tail = pointAt(points, lengths, end);
+    const middle = pointAt(points, lengths, (start + end) / 2);
+    if (masked(head) || masked(middle) || masked(tail)) continue;
+
+    ctx.strokeStyle = 'rgba(242, 181, 68, 0.30)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(head.x, head.y);
+    ctx.lineTo(middle.x, middle.y);
+    ctx.lineTo(tail.x, tail.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(242, 181, 68, 0.46)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(head.x, head.y);
+    ctx.lineTo(middle.x, middle.y);
+    ctx.lineTo(tail.x, tail.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawSky(ctx, world, stars, decor = true) {
   const { map } = world;
   ctx.save();
   ctx.beginPath();
@@ -72,6 +204,8 @@ export function drawSky(ctx, world, stars) {
   sky.addColorStop(1, '#081a2c');
   ctx.fillStyle = sky;
   ctx.fillRect(map.x, map.y, map.w, map.h);
+
+  if (decor) drawNebulaWash(ctx, map);
 
   for (const cloud of NEBULAE) {
     const cx = map.x + cloud.x * map.w;
@@ -91,6 +225,8 @@ export function drawSky(ctx, world, stars) {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+
+  if (decor) drawConstellations(ctx);
   ctx.restore();
 }
 
@@ -137,13 +273,13 @@ export function boxesOverlap(a, b) {
 
 // Everything already spoken for: the eight label pairs, the dots, the selection ring, the card dock,
 // the minimap and the ship.
-export function mapReserved(ctx, world) {
+// The boxes the chart's lettering occupies: eight names, eight distances, the selection ring, the
+// card dock and the minimap. Nothing drawn as decoration may enter one of these.
+export function labelBoxes(ctx, world) {
   const boxes = [];
   for (const body of bodyList(world)) {
     const spots = bodyLabelSpots(body);
     boxes.push(textBox(ctx, spots.name), textBox(ctx, spots.au));
-    const r = body.radius + 5;
-    boxes.push({ x: body.x - r, y: body.y - r, w: r * 2, h: r * 2 });
   }
   const selected = world.bodies.get(world.state.selected);
   if (selected) {
@@ -152,6 +288,15 @@ export function mapReserved(ctx, world) {
   }
   if (world.card) boxes.push(world.card);
   boxes.push(LAYOUT.minimap);
+  return boxes;
+}
+
+export function mapReserved(ctx, world) {
+  const boxes = labelBoxes(ctx, world);
+  for (const body of bodyList(world)) {
+    const r = body.radius + 5;
+    boxes.push({ x: body.x - r, y: body.y - r, w: r * 2, h: r * 2 });
+  }
   boxes.push({ x: world.ship.x - 26, y: world.ship.y - 24, w: 52, h: 48 });
   return boxes;
 }
@@ -214,11 +359,12 @@ export function drawLanes(ctx, world, reserved) {
 export function drawTrail(ctx, world) {
   const trail = world.trail;
   ctx.save();
-  ctx.strokeStyle = 'rgba(111, 227, 208, 0.55)';
-  ctx.lineWidth = 2.4;
+  // The flown path is kept to a whisper: the dots below it are what the trail is meant to be.
+  ctx.strokeStyle = 'rgba(111, 227, 208, 0.22)';
+  ctx.lineWidth = 1.4;
   ctx.setLineDash([1, 0]);
-  ctx.shadowColor = 'rgba(111, 227, 208, 0.7)';
-  ctx.shadowBlur = 10;
+  ctx.shadowColor = 'rgba(111, 227, 208, 0.35)';
+  ctx.shadowBlur = 6;
   ctx.beginPath();
   ctx.moveTo(trail[0].x, trail[0].y);
   for (let i = 1; i < trail.length; i += 1) ctx.lineTo(trail[i].x, trail[i].y);
@@ -237,12 +383,14 @@ export function drawTrail(ctx, world) {
   ctx.globalAlpha = 1;
   ctx.restore();
 
-  // A little engine wash behind the ship so its trail reads as motion, not a line.
+  // A little engine wash behind the ship so its trail reads as motion, not a line. It follows the
+  // last stretch of the trail, which is the ship's own recent course, not the leg it is flying to.
+  const tail = trail[trail.length - 2] ?? world.ship;
   ctx.save();
   for (let i = 0; i < 14; i += 1) {
     const t = i / 14;
-    const px = trail[2].x + (world.ship.x - trail[2].x) * (1 - t);
-    const py = trail[2].y + (world.ship.y - trail[2].y) * (1 - t);
+    const px = tail.x + (world.ship.x - tail.x) * (1 - t);
+    const py = tail.y + (world.ship.y - tail.y) * (1 - t);
     ctx.globalAlpha = 0.22 * (1 - t);
     ctx.fillStyle = PALETTE.cyan;
     ctx.beginPath();
@@ -251,6 +399,30 @@ export function drawTrail(ctx, world) {
   }
   ctx.globalAlpha = 1;
   ctx.restore();
+
+  // A dotted trail laid over the wake: the marks the Kestrel left, dim where it has been longest.
+  const dots = [];
+  const step = 13;
+  let carry = 0;
+  for (let i = 1; i < trail.length; i += 1) {
+    const a = trail[i - 1];
+    const b = trail[i];
+    const span = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    for (let d = carry; d < span; d += step) {
+      dots.push({ x: a.x + ((b.x - a.x) * d) / span, y: a.y + ((b.y - a.y) * d) / span });
+    }
+    carry = (carry + Math.ceil((span - carry) / step) * step) - span;
+  }
+  const last = Math.max(1, dots.length - 1);
+  dots.forEach((dot, i) => {
+    const fresh = i / last;
+    ctx.globalAlpha = 0.3 + fresh * 0.65;
+    ctx.fillStyle = PALETTE.cyan;
+    ctx.beginPath();
+    ctx.arc(dot.x, dot.y, 2.1 + fresh * 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
 }
 
 // ---- bodies ----
@@ -498,13 +670,49 @@ export function drawMinimap(ctx, world) {
 }
 
 // The whole map layer in one call, for shots.js and the live loop alike.
+// Thalos is the one gas giant on the chart: two thin ring arcs, drawn a little wider than the planet
+// so they never touch its name below, and a small moon parked off its shoulder.
+function drawGasGiantRing(ctx, body) {
+  if (!body) return;
+  ctx.save();
+  ctx.translate(body.x, body.y);
+  ctx.rotate(-0.38);
+  ctx.strokeStyle = 'rgba(224, 160, 106, 0.7)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, body.radius * 1.72, body.radius * 0.42, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(224, 160, 106, 0.32)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, body.radius * 2.06, body.radius * 0.54, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.fillStyle = '#cfd9ea';
+  ctx.beginPath();
+  ctx.arc(body.x + 23, body.y - 17, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(7, 20, 38, 0.55)';
+  ctx.beginPath();
+  ctx.arc(body.x + 24, body.y - 18, 1.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 // The whole map layer in one call. `afterBodies` draws the route plot between the ship and the
 // labels, and gets the reserved boxes back so its chips can dodge every name already on the map.
-export function drawMapScene(ctx, world, afterBodies) {
+// `decor` is the chart dressing (wash, asterisms, corridor, rings) that only the cover carries.
+export function drawMapScene(ctx, world, afterBodies, { decor = true } = {}) {
   const reserved = mapReserved(ctx, world);
 
-  drawSky(ctx, world, world.stars);
+  drawSky(ctx, world, world.stars, decor);
+  // The lane labels place themselves while they draw, so whatever they claimed is known only after
+  // the call; the corridor is masked against those boxes as well as the body labels.
+  const claimed = reserved.length;
   drawLanes(ctx, world, reserved);
+  if (decor) drawCorridor(ctx, world, [...labelBoxes(ctx, world), ...reserved.slice(claimed)]);
   drawTrail(ctx, world);
 
   ctx.save();
@@ -512,6 +720,7 @@ export function drawMapScene(ctx, world, afterBodies) {
   ctx.rect(world.map.x, world.map.y, world.map.w, world.map.h);
   ctx.clip();
   for (const body of bodyList(world)) drawBody(ctx, body);
+  if (decor) drawGasGiantRing(ctx, world.bodies.get('thalos'));
   drawShip(ctx, world.ship);
   ctx.restore();
 
