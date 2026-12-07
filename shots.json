@@ -1,3 +1,6 @@
 [
-  { "name": "1-map.jpg", "query": "?shot=map&seed=1" }
+  { "name": "1-map.jpg", "query": "?shot=map&seed=1" },
+  { "name": "2-surface.jpg", "query": "?shot=surface&seed=1" },
+  { "name": "3-log.jpg", "query": "?shot=log&seed=1" },
+  { "name": "4-route.jpg", "query": "?shot=route&seed=1" }
 ]

@@ -96,14 +96,78 @@ export function drawSky(ctx, world, stars) {
 
 // ---- lanes and trail ----
 
-export function drawLanes(ctx, world) {
-  const card = world.card;
-  const bodies = [...world.bodies.values()];
-  const clearOfCard = (p) =>
-    !card || p.x < card.x - 26 || p.x > card.x + card.w + 26 || p.y < card.y - 12 || p.y > card.y + card.h + 12;
-  const clearOfShip = (p) => Math.hypot(p.x - world.ship.x, p.y - world.ship.y) > 42;
-  const clearOfBodies = (p) => bodies.every((b) => Math.hypot(p.x - b.x, p.y - b.y) > 48);
+// Where a body's name and distance sit, given the side the body asks for. The lane labels and the
+// route chips measure against these boxes, so nothing on the map ever lands on a name.
+export const NAME_FONT = `600 22px ${FONT.ui}`;
+export const AU_FONT = `15px ${FONT.mono}`;
 
+export function bodyLabelSpots(body) {
+  if (body.label === 'right' || body.label === 'left') {
+    const dir = body.label === 'right' ? 1 : -1;
+    const align = dir > 0 ? 'left' : 'right';
+    const x = body.x + dir * (body.radius + 13);
+    return {
+      name: { text: body.name, x, y: body.y - 6, align, font: NAME_FONT },
+      au: { text: `${body.au.toFixed(1)} AU`, x, y: body.y + 16, align, font: AU_FONT },
+    };
+  }
+  const above = body.label === 'above';
+  const nameY = body.y + (above ? -body.radius - 16 : body.radius + 18);
+  const auY = nameY + (above ? -17 : 18);
+  return {
+    name: { text: body.name, x: body.x, y: nameY, align: 'center', font: NAME_FONT },
+    au: { text: `${body.au.toFixed(1)} AU`, x: body.x, y: auY, align: 'center', font: AU_FONT },
+  };
+}
+
+// A conservative box around a piece of text, used to keep every label clear of every other.
+export function textBox(ctx, spot, pad = 3) {
+  ctx.font = spot.font;
+  const w = ctx.measureText(spot.text).width;
+  const size = Number.parseInt(/ (\d+)px/.exec(spot.font)?.[1] ?? '16', 10);
+  const h = size * 1.2;
+  const left = spot.align === 'left' ? spot.x : spot.align === 'right' ? spot.x - w : spot.x - w / 2;
+  return { x: left - pad, y: spot.y - h / 2 - pad, w: w + pad * 2, h: h + pad * 2 };
+}
+
+export function boxesOverlap(a, b) {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+// Everything already spoken for: the eight label pairs, the dots, the selection ring, the card dock,
+// the minimap and the ship.
+export function mapReserved(ctx, world) {
+  const boxes = [];
+  for (const body of bodyList(world)) {
+    const spots = bodyLabelSpots(body);
+    boxes.push(textBox(ctx, spots.name), textBox(ctx, spots.au));
+    const r = body.radius + 5;
+    boxes.push({ x: body.x - r, y: body.y - r, w: r * 2, h: r * 2 });
+  }
+  const selected = world.bodies.get(world.state.selected);
+  if (selected) {
+    const r = selected.radius + 30;
+    boxes.push({ x: selected.x - r, y: selected.y - r, w: r * 2, h: r * 2 });
+  }
+  if (world.card) boxes.push(world.card);
+  boxes.push(LAYOUT.minimap);
+  boxes.push({ x: world.ship.x - 26, y: world.ship.y - 24, w: 52, h: 48 });
+  return boxes;
+}
+
+// The first candidate whose box touches nothing reserved, or null when no candidate is free.
+export function placeText(ctx, spot, candidates, reserved, pad = 4) {
+  for (const candidate of candidates) {
+    const box = textBox(ctx, { ...spot, x: candidate.x, y: candidate.y }, pad);
+    if (!reserved.some((other) => boxesOverlap(box, other))) {
+      reserved.push(box);
+      return { ...spot, x: candidate.x, y: candidate.y };
+    }
+  }
+  return null;
+}
+
+export function drawLanes(ctx, world, reserved) {
   ctx.save();
   for (const lane of world.lanes) {
     const flown = world.traveled.has([lane.a, lane.b].sort().join('|'));
@@ -122,17 +186,24 @@ export function drawLanes(ctx, world) {
     // The lane into the selected body is priced by the card itself, so it carries no extra label.
     if (lane.a === world.state.selected || lane.b === world.state.selected) continue;
 
-    // The leg length sits beside the line, in the first spot that is not under the card or the ship.
+    // A lane of the plotted course is priced by the route panel, so its distance label steps aside
+    // and leaves the room to the leg's cost chip.
+    if (world.routeLanes && world.routeLanes.has([lane.a, lane.b].sort().join('|'))) continue;
+
+    // The leg length sits beside the line, in the first spot that touches nothing else.
     const nx = -(lane.to.y - lane.from.y);
     const ny = lane.to.x - lane.from.x;
     const len = Math.hypot(nx, ny) || 1;
-    const spot = [0.58, 0.4, 0.72, 0.28, 0.85, 0.15]
-      .map((t) => ({
+    const spot = placeText(
+      ctx,
+      { text: `${lane.au.toFixed(1)} AU`, font: `15px ${FONT.mono}`, color: '#5f86a6', align: 'center' },
+      [0.58, 0.42, 0.7, 0.3, 0.85, 0.15].map((t) => ({
         x: lane.from.x + (lane.to.x - lane.from.x) * t + (nx / len) * 15,
         y: lane.from.y + (lane.to.y - lane.from.y) * t + (ny / len) * 15,
-      }))
-      .find((p) => clearOfCard(p) && clearOfShip(p) && clearOfBodies(p));
-    if (spot) haloText(ctx, `${lane.au.toFixed(1)} AU`, spot.x, spot.y, `15px ${FONT.mono}`, '#5f86a6', 'center', 4);
+      })),
+      reserved,
+    );
+    if (spot) haloText(ctx, spot.text, spot.x, spot.y, spot.font, spot.color, 'center', 4);
   }
   ctx.restore();
 }
@@ -241,21 +312,9 @@ function hexAlpha(hex, alpha) {
 
 export function drawBodyLabels(ctx, world) {
   for (const body of bodyList(world)) {
-    // A body on the map's right edge puts its name beside the dot instead of under it.
-    if (body.label === 'right' || body.label === 'left') {
-      const dir = body.label === 'right' ? 1 : -1;
-      const align = dir > 0 ? 'left' : 'right';
-      const x = body.x + dir * (body.radius + 13);
-      haloText(ctx, body.name, x, body.y - 5, `600 22px ${FONT.ui}`, PALETTE.text, align, 5);
-      haloText(ctx, `${body.au.toFixed(1)} AU`, x, body.y + 15, `15px ${FONT.mono}`, PALETTE.dim, align, 4);
-      continue;
-    }
-
-    const above = body.label === 'above';
-    const nameY = body.y + (above ? -body.radius - 16 : body.radius + 18);
-    const auY = nameY + (above ? -17 : 18);
-    haloText(ctx, body.name, body.x, nameY, `600 22px ${FONT.ui}`, PALETTE.text, 'center', 5);
-    haloText(ctx, `${body.au.toFixed(1)} AU`, body.x, auY, `15px ${FONT.mono}`, PALETTE.dim, 'center', 4);
+    const spots = bodyLabelSpots(body);
+    haloText(ctx, spots.name.text, spots.name.x, spots.name.y, spots.name.font, PALETTE.text, spots.name.align, 5);
+    haloText(ctx, spots.au.text, spots.au.x, spots.au.y, spots.au.font, PALETTE.dim, spots.au.align, 4);
   }
 }
 
@@ -298,19 +357,8 @@ export function drawInfoCard(ctx, body, lane, rect) {
   const { x, y, w, h } = rect;
 
   ctx.save();
-  // A thin leader from the body's limb to the card's middle; the card is drawn over its tail.
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  const len = Math.hypot(cx - body.x, cy - body.y) || 1;
-  ctx.strokeStyle = hexAlpha(PALETTE.cyan, 0.55);
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(body.x + ((cx - body.x) / len) * (body.radius + 4), body.y + ((cy - body.y) / len) * (body.radius + 4));
-  ctx.lineTo(cx, cy);
-  ctx.stroke();
-
   roundRect(ctx, x, y, w, h, 6);
-  ctx.fillStyle = 'rgba(8, 22, 39, 0.95)';
+  ctx.fillStyle = 'rgba(8, 22, 39, 0.96)';
   ctx.fill();
   ctx.strokeStyle = PALETTE.cyan;
   ctx.lineWidth = 1.2;
@@ -447,9 +495,13 @@ export function drawMinimap(ctx, world) {
 }
 
 // The whole map layer in one call, for shots.js and the live loop alike.
-export function drawMapScene(ctx, world) {
+// The whole map layer in one call. `afterBodies` draws the route plot between the ship and the
+// labels, and gets the reserved boxes back so its chips can dodge every name already on the map.
+export function drawMapScene(ctx, world, afterBodies) {
+  const reserved = mapReserved(ctx, world);
+
   drawSky(ctx, world, world.stars);
-  drawLanes(ctx, world);
+  drawLanes(ctx, world, reserved);
   drawTrail(ctx, world);
 
   ctx.save();
@@ -460,6 +512,7 @@ export function drawMapScene(ctx, world) {
   drawShip(ctx, world.ship);
   ctx.restore();
 
+  if (afterBodies) afterBodies(ctx, reserved);
   drawBodyLabels(ctx, world);
 
   const selected = world.bodies.get(world.state.selected);

@@ -1,17 +1,20 @@
 // The star system: where each body sits on the map in pixels, which lanes join them, what a jump
 // costs, and where the ship is along its trail. Pure data, built once per seed, read by the renderer.
 
-import { BODIES, LANES, LAYOUT, SHIP, TRAVELED, START_STATE, LOG } from './config.js';
+import { BODIES, LANES, LAYOUT, SHIP, TRAVELED, START_STATE, LOG, DOCK } from './config.js';
 
 const FILLET = 30; // keep dots and their labels off the panel edge
-export const CARD = { w: 248, h: 134 };
 
-// The inspector card hangs to the left of the selected body. world.js owns its rectangle so the
-// lane labels and the renderer agree on what space is already taken.
+// The inspector card takes the bottom corner farthest from the selected body. Both corners are kept
+// free by the body table, so the card can never land on a name, a distance, a lane or the ring.
 export function cardRect(map, body) {
-  const x = Math.max(map.x + 12, body.x - CARD.w - 38);
-  const y = Math.min(Math.max(map.y + 12, body.y - CARD.h / 2), map.y + map.h - CARD.h - 12);
-  return { x, y, w: CARD.w, h: CARD.h };
+  const y = map.y + map.h - DOCK.h - DOCK.inset;
+  const corners = [
+    { x: map.x + DOCK.inset, y, w: DOCK.w, h: DOCK.h },
+    { x: map.x + map.w - DOCK.w - DOCK.inset, y, w: DOCK.w, h: DOCK.h },
+  ];
+  const distance = (rect) => Math.hypot(body.x - (rect.x + rect.w / 2), body.y - (rect.y + rect.h / 2));
+  return corners.sort((a, b) => distance(b) - distance(a))[0];
 }
 
 // A map rect is a rectangle in screen pixels; bodies store 0..1 positions, so this turns one into the other.
@@ -74,6 +77,17 @@ export function buildWorld(seed) {
   const card = selected ? cardRect(map, selected) : null;
 
   return { seed, map, bodies, lanes, ship, trail, traveled, card, state: buildState() };
+}
+
+// The ship, parked on a body with its nose pointed down the first leg of the course.
+export function dockShip(world, id, towardId) {
+  const at = world.bodies.get(id);
+  const toward = world.bodies.get(towardId);
+  return {
+    x: at.x,
+    y: at.y,
+    heading: Math.atan2(toward.y - at.y, toward.x - at.x),
+  };
 }
 
 export function bodyList(world) {

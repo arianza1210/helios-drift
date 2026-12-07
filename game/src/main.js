@@ -32,7 +32,8 @@ function boot() {
 
   const shot = shotByName(params.get('shot'));
   if (shot) {
-    // A scripted frame: one paint, then say so, so the screenshot tool can wait for it.
+    // A scripted frame: its own fixed state, one paint, then say so, so the screenshot tool can wait.
+    if (shot.state) world.state = shot.state();
     shot.draw(ctx, world, rng);
     canvas.dataset.shot = shot.name;
     status.textContent = `Helios Drift: scripted frame ${shot.name}, seed ${seed}.`;

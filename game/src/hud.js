@@ -125,7 +125,18 @@ export function drawResourcePanel(ctx, state) {
   ctx.restore();
 
   resourceBlock(ctx, x, rect.y + 92, w, 'FUEL', `${state.fuel.value}`, 100, PALETTE.amber, `/ ${state.fuel.max}`);
-  resourceBlock(ctx, x, rect.y + 186, w, 'O2', `${state.o2.value}`, 100, PALETTE.cyan, `/ ${state.o2.max}`);
+  const o2Color = state.o2.warn ? PALETTE.red : PALETTE.cyan;
+  resourceBlock(ctx, x, rect.y + 186, w, 'O2', `${state.o2.value}`, 100, o2Color, `/ ${state.o2.max}`);
+  if (state.o2.warn) {
+    // The drain is the point of the surface screen, so it is said in words as well as in colour.
+    ctx.save();
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `700 13px ${FONT.mono}`;
+    ctx.fillStyle = PALETTE.red;
+    ctx.fillText('▼ 2 / MIN', x + w, rect.y + 186);
+    ctx.restore();
+  }
   resourceBlock(ctx, x, rect.y + 280, w, 'CELLS', `${state.cells.value}`, 8, PALETTE.cyan, `/ ${state.cells.max}`);
   resourceBlock(ctx, x, rect.y + 374, w, 'CREDITS', state.credits.toLocaleString('en-US'), 2000, PALETTE.text, 'cr');
 
