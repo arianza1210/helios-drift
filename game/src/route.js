@@ -53,16 +53,21 @@ function arrowHead(ctx, from, to, t, color) {
 }
 
 // A leg on the map carries its cost alone; the panel on the right lists every leg in full.
-const CHIP_H = 24;
+const CHIP_H = 38;
 
+// Two lines: what the leg costs, and what the tank reads when the ship gets there.
 function chipLabel(leg) {
   return `${leg.cost} FUEL`;
+}
+
+function chipArrival(leg) {
+  return leg.affordable ? `ARR ${leg.after}` : `SHORT ${-leg.after}`;
 }
 
 // A chip is placed as a whole box, and a box that touches anything reserved is not used.
 function placeChip(candidates, reserved, w, h) {
   for (const candidate of candidates) {
-    const box = { x: candidate.x - w / 2 - 4, y: candidate.y - h / 2 - 4, w: w + 8, h: h + 8 };
+    const box = { x: candidate.x - w / 2 - 10, y: candidate.y - h / 2 - 10, w: w + 20, h: h + 20 };
     if (!reserved.some((other) => boxesOverlap(box, other))) {
       reserved.push(box);
       return candidate;
@@ -84,7 +89,10 @@ function drawChip(ctx, at, leg, w) {
   ctx.textBaseline = 'middle';
   ctx.font = `700 15px ${FONT.mono}`;
   ctx.fillStyle = color;
-  ctx.fillText(chipLabel(leg), at.x, at.y + 1);
+  ctx.fillText(chipLabel(leg), at.x, at.y - 7);
+  ctx.font = `600 11px ${FONT.mono}`;
+  ctx.fillStyle = leg.affordable ? PALETTE.dim : color;
+  ctx.fillText(chipArrival(leg), at.x, at.y + 9);
   ctx.restore();
 }
 
@@ -114,7 +122,10 @@ export function drawRouteOverlay(ctx, world, legs, reserved) {
     const ny = leg.to.x - leg.from.x;
     const len = Math.hypot(nx, ny) || 1;
     ctx.font = `700 15px ${FONT.mono}`;
-    const width = Math.ceil(ctx.measureText(chipLabel(leg)).width) + 18;
+    const width = Math.max(96, Math.ceil(Math.max(
+      ctx.measureText(chipLabel(leg)).width,
+      ctx.measureText(chipArrival(leg)).width,
+    )) + 20);
     const candidates = [
       { t: 0.5, d: 16 }, { t: 0.5, d: -16 },
       { t: 0.5, d: 24 }, { t: 0.5, d: -24 },
@@ -167,9 +178,12 @@ export function drawRoutePanel(ctx, legs, startFuel, totals) {
   ctx.textAlign = 'left';
   ctx.font = `700 13px ${FONT.mono}`;
   ctx.fillStyle = PALETTE.text;
-  ctx.fillText(`${legs[0].from.name.toUpperCase()} → ${legs[legs.length - 1].from.name.toUpperCase()}`, x, rect.y + 58);
+  ctx.fillText(`${legs[0].from.name.toUpperCase()} · ROUND TRIP`, x, rect.y + 56);
+  ctx.font = `11px ${FONT.mono}`;
+  ctx.fillStyle = PALETTE.dim;
+  ctx.fillText(legs.slice(0, -1).map((leg) => leg.to.name.toUpperCase()).join(' → '), x, rect.y + 72);
 
-  const top = rect.y + 76;
+  const top = rect.y + 88;
   const step = 60;
   legs.forEach((leg, i) => {
     const y = top + i * step;

@@ -110,7 +110,7 @@ export const SURFACE = {
   sampleValue: 1240,
   horizon: 322,
   rover: { x: 424, y: 448 },
-  crystal: { x: 700, y: 486 },
+  crystal: { x: 700, y: 470 },
   ship: { x: 312, y: 152 },
   moon: { x: 858, y: 170, r: 38 },
   o2: 34,

@@ -174,7 +174,8 @@ function drawScanCone(ctx) {
   ctx.stroke();
   ctx.restore();
 
-  haloText(ctx, 'SCANNING · 78%', 552, 424, `600 15px ${FONT.mono}`, PALETTE.cyan, 'center', 4);
+  // The scan readout sits above the cone, clear of the rover's wheels, the sample card and the strip.
+  haloText(ctx, 'SCANNING · 78%', 474, 386, `600 15px ${FONT.mono}`, PALETTE.cyan, 'center', 4);
 }
 
 // The rover: four wheels, a chassis, a dish on a mast, and a survey lamp that is doing the scanning.
@@ -242,23 +243,23 @@ function drawCrystal(ctx) {
   const { x, y } = SURFACE.crystal;
   ctx.save();
 
-  const glow = ctx.createRadialGradient(x, y - 12, 0, x, y - 12, 96);
-  glow.addColorStop(0, 'rgba(159, 243, 230, 0.55)');
-  glow.addColorStop(0.45, 'rgba(111, 227, 208, 0.22)');
+  const glow = ctx.createRadialGradient(x, y - 16, 0, x, y - 16, 128);
+  glow.addColorStop(0, 'rgba(159, 243, 230, 0.62)');
+  glow.addColorStop(0.4, 'rgba(111, 227, 208, 0.26)');
   glow.addColorStop(1, 'rgba(111, 227, 208, 0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(x - 96, y - 108, 192, 192);
+  ctx.fillRect(x - 128, y - 148, 256, 240);
 
-  ctx.fillStyle = 'rgba(3, 9, 17, 0.5)';
+  ctx.fillStyle = 'rgba(3, 9, 17, 0.55)';
   ctx.beginPath();
-  ctx.ellipse(x, y + 16, 26, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 20, 34, 9, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const facets = [
-    [0, -36, 13, -13, 9, 10],
-    [0, -36, -13, -13, -9, 10],
-    [13, -13, 9, 10, 0, 14],
-    [-13, -13, -9, 10, 0, 14],
+    [0, -48, 17, -17, 12, 13],
+    [0, -48, -17, -17, -12, 13],
+    [17, -17, 12, 13, 0, 18],
+    [-17, -17, -12, 13, 0, 18],
   ];
   const shades = ['#b8f7ec', '#6fe3d0', '#4fc0b2', '#8ceadc'];
   facets.forEach((f, i) => {
@@ -276,12 +277,12 @@ function drawCrystal(ctx) {
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
   ctx.beginPath();
-  ctx.moveTo(x, y - 34);
-  ctx.lineTo(x, y + 12);
+  ctx.moveTo(x, y - 46);
+  ctx.lineTo(x, y + 15);
   ctx.stroke();
 
   // Rising sparks, fixed positions so the frame is deterministic.
-  for (const spark of [[-16, -46, 1.8], [10, -56, 2.2], [20, -40, 1.4], [-4, -64, 1.6]]) {
+  for (const spark of [[-24, -62, 2.2], [16, -74, 2.6], [30, -52, 1.8], [-6, -86, 2.0]]) {
     ctx.globalAlpha = 0.7;
     ctx.fillStyle = '#d8fff8';
     ctx.beginPath();
@@ -295,8 +296,16 @@ function drawCrystal(ctx) {
 // A small card beside the crystal: what it is and what the hold will be worth.
 function drawSampleCard(ctx) {
   const { x, y } = SURFACE.crystal;
-  const box = { x: x - 82, y: y - 96, w: 232, h: 50 };
+  const box = { x: x - 92, y: y - 152, w: 232, h: 50 };
   ctx.save();
+  // A short leader down to the crystal, so the card is not just floating above it.
+  ctx.strokeStyle = 'rgba(111, 227, 208, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - 8, box.y + box.h);
+  ctx.lineTo(x + 4, y - 52);
+  ctx.stroke();
+
   roundRect(ctx, box.x, box.y, box.w, box.h, 5);
   ctx.fillStyle = 'rgba(8, 22, 39, 0.94)';
   ctx.fill();
@@ -405,15 +414,29 @@ export function drawSurfaceScene(ctx, world) {
 
   fillRidge(ctx, ridgePoints(396, 9, 4.2), MAP.y + MAP.h, '#0a1a28');
 
-  // Pebbles: the ground needs a grain, or it reads as a flat panel.
-  for (let i = 0; i < 150; i += 1) {
+  // Pebbles and boulders: the ground needs a grain, or it reads as a flat panel. The big rocks are
+  // dark on top and lit at the foot, so the foreground has depth without a lighting model.
+  for (let i = 0; i < 260; i += 1) {
     const x = MAP.x + rng.next() * MAP.w;
-    const y = 404 + rng.next() * (MAP.y + MAP.h - 420);
-    ctx.globalAlpha = 0.10 + rng.next() * 0.22;
-    ctx.fillStyle = rng.pick(['#5b7f9e', '#2c5474', '#8aa2b8']);
+    const y = 400 + rng.next() * (MAP.y + MAP.h - 412);
+    const scale = 1 + (y - 400) / 90;
+    ctx.globalAlpha = 0.12 + rng.next() * 0.34;
+    ctx.fillStyle = rng.pick(['#5b7f9e', '#2c5474', '#8aa2b8', '#1d3a52']);
     ctx.beginPath();
-    ctx.ellipse(x, y, rng.float(1, 3.4), rng.float(0.7, 1.7), 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, rng.float(1, 3.4) * scale, rng.float(0.7, 1.7) * scale, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+  for (const rock of [[336, 470, 9], [560, 512, 12], [806, 468, 7], [452, 530, 14], [620, 544, 10]]) {
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = '#132a3d';
+    ctx.beginPath();
+    ctx.ellipse(rock[0], rock[1], rock[2] * 1.6, rock[2], 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(91, 127, 158, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(rock[0], rock[1], rock[2] * 1.6, rock[2], 0, 0, Math.PI);
+    ctx.stroke();
   }
   ctx.globalAlpha = 1;
 

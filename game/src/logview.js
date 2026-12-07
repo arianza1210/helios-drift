@@ -23,6 +23,10 @@ export function drawSurveyStrip(ctx, world, charted) {
   const done = new Set(charted);
   ctx.save();
   panelBox(ctx, STRIP);
+  // Everything the strip draws stays inside the strip: the two panels must never touch.
+  ctx.save();
+  roundRect(ctx, STRIP.x, STRIP.y, STRIP.w, STRIP.h, 8);
+  ctx.clip();
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
@@ -114,6 +118,7 @@ export function drawSurveyStrip(ctx, world, charted) {
     }
   });
   ctx.restore();
+  ctx.restore();
 }
 
 // The log itself: totals, a column head, and one row per find.
@@ -122,6 +127,9 @@ export function drawDiscoveryLog(ctx, state, entries, totals) {
   const w = PANEL.w;
   ctx.save();
   panelBox(ctx, PANEL);
+  ctx.save();
+  roundRect(ctx, PANEL.x, PANEL.y, PANEL.w, PANEL.h, 8);
+  ctx.clip();
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
@@ -213,6 +221,7 @@ export function drawDiscoveryLog(ctx, state, entries, totals) {
   ctx.font = `12px ${FONT.mono}`;
   ctx.fillStyle = PALETTE.dim;
   ctx.fillText(`${entries.length} ENTRIES · THE SHIP'S OWN RECORD`, x + 26, PANEL.y + PANEL.h - 16);
+  ctx.restore();
   ctx.restore();
 }
 

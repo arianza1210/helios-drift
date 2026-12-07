@@ -107,13 +107,14 @@ export function bodyLabelSpots(body) {
     const align = dir > 0 ? 'left' : 'right';
     const x = body.x + dir * (body.radius + 13);
     return {
-      name: { text: body.name, x, y: body.y - 6, align, font: NAME_FONT },
-      au: { text: `${body.au.toFixed(1)} AU`, x, y: body.y + 16, align, font: AU_FONT },
+      name: { text: body.name, x, y: body.y - 7, align, font: NAME_FONT },
+      au: { text: `${body.au.toFixed(1)} AU`, x, y: body.y + 17, align, font: AU_FONT },
     };
   }
   const above = body.label === 'above';
-  const nameY = body.y + (above ? -body.radius - 16 : body.radius + 18);
-  const auY = nameY + (above ? -17 : 18);
+  const nameY = body.y + (above ? -body.radius - 18 : body.radius + 20);
+  // The distance stands a clear line away from the name, or the two read as one string when shrunk.
+  const auY = nameY + (above ? -21 : 21);
   return {
     name: { text: body.name, x: body.x, y: nameY, align: 'center', font: NAME_FONT },
     au: { text: `${body.au.toFixed(1)} AU`, x: body.x, y: auY, align: 'center', font: AU_FONT },
@@ -156,7 +157,9 @@ export function mapReserved(ctx, world) {
 }
 
 // The first candidate whose box touches nothing reserved, or null when no candidate is free.
-export function placeText(ctx, spot, candidates, reserved, pad = 4) {
+export function placeText(ctx, spot, candidates, reserved, pad = 12) {
+  // The pad is deliberately generous: two labels that merely touch read as one string on a
+  // contact sheet, so a candidate only wins when it stands well clear of everything reserved.
   for (const candidate of candidates) {
     const box = textBox(ctx, { ...spot, x: candidate.x, y: candidate.y }, pad);
     if (!reserved.some((other) => boxesOverlap(box, other))) {

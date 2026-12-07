@@ -9,8 +9,9 @@ import { drawSurfaceScene } from './surface.js';
 import { drawSurveyStrip, drawDiscoveryLog } from './logview.js';
 import { planLegs, routeTotals, drawRouteOverlay, drawRoutePanel } from './route.js';
 
-// The frame every screen shares: background, title bar with the system time, the resource panel.
-export function paintChrome(ctx, state) {
+// The frame every screen shares: background, title bar with the system time. The resource panel is
+// optional, because the log screen gives the left column to the survey strip instead.
+export function paintChrome(ctx, state, { resources = true } = {}) {
   ctx.save();
   ctx.fillStyle = PALETTE.bg;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
@@ -26,7 +27,7 @@ export function paintChrome(ctx, state) {
   ctx.restore();
 
   drawTopBar(ctx, state);
-  drawResourcePanel(ctx, state);
+  if (resources) drawResourcePanel(ctx, state);
 }
 
 // The cover: the whole star map, the resources, the six-line log.
@@ -98,7 +99,7 @@ export const SHOTS = {
       const state = buildState();
       const totals = discoveryTotals();
       state.charted = ['aurelia', 'vesta', 'nacre', 'kryo9', 'thalos', 'ember'];
-      paintChrome(ctx, state);
+      paintChrome(ctx, state, { resources: false });
       drawSurveyStrip(ctx, world, state.charted);
       drawDiscoveryLog(ctx, state, DISCOVERIES, totals);
       drawFooter(ctx);
